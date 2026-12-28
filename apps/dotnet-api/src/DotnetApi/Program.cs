@@ -12,4 +12,4 @@ app.MapGet("/healthz", () => Results.Ok(new { status = "healthy" }));
 
 app.Run();
 
-public partial class Program;
+public partial class Program { }
