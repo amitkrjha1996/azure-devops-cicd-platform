@@ -18,6 +18,8 @@ jobs:
     name: Check Render API
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    env:
+      TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
     steps:
       - name: Check public API health endpoint
         shell: bash
@@ -72,3 +74,55 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "API health check passed (HTTP $http_code, ${response_time}s)."
           rm -f "$response_file"
+
+      - name: Send Teams health notification
+        if: always() && env.TEAMS_WEBHOOK_URL != ''
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          checked_at="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          if [[ "$JOB_STATUS" == "success" ]]; then
+            title="Render API health check passed"
+            color="2E7D32"
+          else
+            title="Render API health check failed"
+            color="C62828"
+          fi
+
+          payload="$(jq -n \
+            --arg title "$title" \
+            --arg status "$JOB_STATUS" \
+            --arg checked "$checked_at" \
+            --arg url "https://amit-cicd-platform-api.onrender.com/healthz" \
+            --arg run "$RUN_URL" \
+            --arg color "$color" \
+            '{
+              type: "message",
+              attachments: [{
+                contentType: "application/vnd.microsoft.card.adaptive",
+                content: {
+                  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                  type: "AdaptiveCard",
+                  version: "1.4",
+                  body: [
+                    {type: "TextBlock", text: $title, weight: "Bolder", size: "Medium", color: (if $status == "success" then "Good" else "Attention" end)},
+                    {type: "FactSet", facts: [
+                      {title: "Status", value: $status},
+                      {title: "Checked", value: $checked},
+                      {title: "Endpoint", value: $url}
+                    ]}
+                  ],
+                  actions: [{type: "Action.OpenUrl", title: "View GitHub run", url: $run}]
+                }
+              }]
+            }')"
+
+          curl --fail-with-body --silent --show-error \
+            --max-time 20 \
+            -H "Content-Type: application/json" \
+            --data "$payload" \
+            "$TEAMS_WEBHOOK_URL"
+          echo "Teams notification sent."
