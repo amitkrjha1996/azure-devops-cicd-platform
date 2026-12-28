@@ -36,39 +36,17 @@ stages:
       vmImage: $(vmImage)
     steps:
     - checkout: self
-    - task: UseDotNet@2
-      displayName: Install .NET SDK
-      inputs:
-        packageType: sdk
-        version: $(dotnetVersion)
-    - script: dotnet restore apps/dotnet-api/DotnetApi.sln
-      displayName: Restore .NET dependencies
-    - script: dotnet test apps/dotnet-api/DotnetApi.sln --configuration Release --no-restore --logger "trx;LogFileName=dotnet-tests.trx"
-      displayName: Run .NET tests
-    - task: PublishTestResults@2
-      displayName: Publish .NET test results
-      condition: succeededOrFailed()
-      inputs:
-        testResultsFormat: VSTest
-        testResultsFiles: '**/dotnet-tests.trx'
-        searchFolder: $(System.DefaultWorkingDirectory)
-        failTaskOnFailedTests: true
-    - task: NodeTool@0
-      displayName: Install Node.js
-      inputs:
-        versionSpec: $(nodeVersion)
-    - script: npm ci
-      displayName: Install Node.js dependencies
-      workingDirectory: apps/node-api
-    - script: npm test
-      displayName: Run Node.js tests
-      workingDirectory: apps/node-api
-    - script: npm run build
-      displayName: Build Node.js application
-      workingDirectory: apps/node-api
+    - template: pipelines/templates/dotnet-test-steps.yml
+      parameters:
+        solution: apps/dotnet-api/DotnetApi.sln
+        sdkVersion: $(dotnetVersion)
+    - template: pipelines/templates/node-test-steps.yml
+      parameters:
+        workingDirectory: apps/node-api
+        nodeVersion: $(nodeVersion)
 
 - stage: ContainerBuildAndScan
-  displayName: Build and scan container images
+  displayName: Build, scan and optionally publish images
   dependsOn: Validate
   condition: succeeded()
   jobs:
@@ -96,47 +74,32 @@ stages:
     - script: |
         docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.59.1 image --exit-code 1 --severity HIGH,CRITICAL cicd-dotnet:$(imageTag)
         docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.59.1 image --exit-code 1 --severity HIGH,CRITICAL cicd-node:$(imageTag)
-      displayName: Scan images with Trivy
+      displayName: Scan built images with Trivy
       env:
         DOCKER_HOST: unix:///var/run/docker.sock
-
-- stage: PublishImages
-  displayName: Publish images to GHCR
-  dependsOn: ContainerBuildAndScan
-  condition: and(succeeded(), eq(variables['publishImages'], 'true'))
-  jobs:
-  - job: Publish
-    pool:
-      vmImage: $(vmImage)
-    steps:
-    - checkout: self
     - task: Docker@2
-      displayName: Publish .NET image
+      displayName: Authenticate to GHCR
+      condition: and(succeeded(), eq(variables['publishImages'], 'true'))
       inputs:
-        command: buildAndPush
+        command: login
         containerRegistry: $(ghcrServiceConnection)
-        repository: $(imageNamespace)/cicd-dotnet
-        Dockerfile: docker/dotnet.Dockerfile
-        buildContext: .
-        tags: |
-          $(imageTag)
-          latest
-    - task: Docker@2
-      displayName: Publish Node.js image
-      inputs:
-        command: buildAndPush
-        containerRegistry: $(ghcrServiceConnection)
-        repository: $(imageNamespace)/cicd-node
-        Dockerfile: docker/node.Dockerfile
-        buildContext: .
-        tags: |
-          $(imageTag)
-          latest
+    - script: |
+        set -euo pipefail
+        docker tag cicd-dotnet:$(imageTag) ghcr.io/$(imageNamespace)/cicd-dotnet:$(imageTag)
+        docker tag cicd-node:$(imageTag) ghcr.io/$(imageNamespace)/cicd-node:$(imageTag)
+        docker push ghcr.io/$(imageNamespace)/cicd-dotnet:$(imageTag)
+        docker push ghcr.io/$(imageNamespace)/cicd-node:$(imageTag)
+        docker tag cicd-dotnet:$(imageTag) ghcr.io/$(imageNamespace)/cicd-dotnet:latest
+        docker tag cicd-node:$(imageTag) ghcr.io/$(imageNamespace)/cicd-node:latest
+        docker push ghcr.io/$(imageNamespace)/cicd-dotnet:latest
+        docker push ghcr.io/$(imageNamespace)/cicd-node:latest
+      displayName: Publish scanned images to GHCR
+      condition: and(succeeded(), eq(variables['publishImages'], 'true'))
 
 - stage: DeployNonProduction
   displayName: Optional Azure Container Apps deployment
-  dependsOn: PublishImages
-  condition: and(succeeded(), eq(variables['deployToAzure'], 'true'))
+  dependsOn: ContainerBuildAndScan
+  condition: and(succeeded(), eq(variables['publishImages'], 'true'), eq(variables['deployToAzure'], 'true'))
   jobs:
   - deployment: DeployContainerApp
     displayName: Deploy sample API to Azure Container Apps
