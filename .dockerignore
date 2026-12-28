@@ -1,0 +1,13 @@
+**/.git
+**/.github
+**/.azure
+**/node_modules
+**/bin
+**/obj
+**/TestResults
+**/.env
+**/.env.*
+**/*.user
+**/*.suo
+README.md
+docs/
