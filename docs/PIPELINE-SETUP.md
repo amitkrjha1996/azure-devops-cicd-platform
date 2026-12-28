@@ -1,45 +1,40 @@
-# Azure DevOps pipeline setup
+# CI pipeline setup
 
-## 1. Connect GitHub
+## GitHub Actions (current execution platform)
+
+GitHub Actions is the recommended way to run this project without an Azure DevOps account or Azure subscription.
+
+1. Open the repository's [Actions tab](https://github.com/amitkrjha1996/azure-devops-cicd-platform/actions).
+2. Select the **CI** workflow.
+3. Open the run triggered by the commit to `main`.
+4. Review the application test and container security jobs.
+
+The workflow runs automatically for pushes to `main` and pull requests targeting `main`. It restores and tests the .NET 10 solution, tests and builds the Node.js 22 application, builds both Docker images, and scans them with Trivy.
+
+### Optional GHCR publishing
+
+1. Open **Actions > CI > Run workflow**.
+2. Select the `main` branch.
+3. Enable `publish_images`.
+4. Run the workflow.
+
+The workflow uses the built-in `GITHUB_TOKEN` with package write permission scoped to the container job. It publishes the same local images that passed Trivy scanning, tagged with the commit SHA. No personal access token or Azure subscription is needed.
+
+## Azure DevOps (future migration/reference)
+
+The root `azure-pipelines.yml` file is retained as an Azure DevOps implementation reference. If you later use Azure DevOps:
 
 1. Create an Azure DevOps organization and project.
-2. In Azure DevOps, open **Pipelines > New pipeline**.
-3. Select **GitHub** and authorize access to this repository.
-4. Select the repository and choose **Existing Azure Pipelines YAML file**.
-5. Select `/azure-pipelines.yml` and save the pipeline.
+2. Connect this GitHub repository.
+3. Create a pipeline using the existing `azure-pipelines.yml`.
+4. Run the default pipeline. Publishing and deployment are disabled by default.
+5. For GHCR publishing, configure a Docker Registry service connection named `ghcr-registry` and set `publishImages=true`.
+6. For Azure deployment, configure an Azure Resource Manager service connection and an existing Container App, then follow [deployment guidance](DEPLOYMENT.md).
 
-The default run validates and tests both sample applications, builds both Docker images, and scans them with Trivy. No Azure subscription or registry credentials are needed for those stages.
+## Security guidance
 
-## 2. Enable GHCR publishing
-
-Publishing is deliberately disabled by default.
-
-1. Create a GitHub Personal Access Token with the minimum package permissions needed to publish packages. Prefer a fine-grained token if it supports the required package access for your account.
-2. In Azure DevOps, open **Project settings > Service connections > New service connection > Docker Registry**.
-3. Choose **Others** as the registry type, set the Docker Registry URL to `https://ghcr.io`, and enter your GitHub username and token.
-4. Name the service connection exactly `ghcr-registry`, or change the `ghcrServiceConnection` pipeline variable.
-5. Restrict service connection use to this pipeline where possible.
-6. Queue the pipeline and set `publishImages` to `true`.
-
-The resulting image names are:
-
-- `ghcr.io/amitkrjha1996/cicd-dotnet:<Build.BuildId>`
-- `ghcr.io/amitkrjha1996/cicd-node:<Build.BuildId>`
-
-The pipeline also publishes a `latest` tag. For production release processes, deploy immutable build tags or digests rather than relying on `latest`.
-
-## 3. Configure pipeline permissions
-
-- Grant pipeline access only to the required service connections.
-- Do not put tokens in YAML, repository variables, source files, or command-line arguments.
-- Use Azure DevOps secret variables or service connections for credentials.
-- Require pull-request review for changes to pipeline definitions.
-- Protect the `main` branch and use required build validation policies.
-
-## 4. Run and review
-
-Review the **Tests** and **ContainerBuildAndScan** stages. Trivy exits non-zero when HIGH or CRITICAL vulnerabilities are found. Review the vulnerability details and update the affected base image or package before approving a release.
-
-## Hosted agent note
-
-The sample uses `ubuntu-latest`. Pin a supported Microsoft-hosted image or a controlled self-hosted agent image when reproducibility requirements demand a fixed build environment.
+- Do not store tokens in YAML, repository files or plain-text pipeline variables.
+- Keep publishing disabled unless the image scan has passed.
+- Protect `main` with pull-request review and required checks.
+- Use immutable commit-SHA image tags for deployments.
+- Configure protected environments and approvals before production use.
