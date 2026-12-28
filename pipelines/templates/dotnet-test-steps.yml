@@ -1,0 +1,22 @@
+parameters:
+  solution: apps/dotnet-api/DotnetApi.sln
+  sdkVersion: '10.0.x'
+
+steps:
+- task: UseDotNet@2
+  displayName: Install .NET SDK
+  inputs:
+    packageType: sdk
+    version: ${{ parameters.sdkVersion }}
+- script: dotnet restore ${{ parameters.solution }}
+  displayName: Restore .NET dependencies
+- script: dotnet test ${{ parameters.solution }} --configuration Release --no-restore --logger "trx;LogFileName=dotnet-tests.trx"
+  displayName: Run .NET tests
+- task: PublishTestResults@2
+  displayName: Publish .NET test results
+  condition: succeededOrFailed()
+  inputs:
+    testResultsFormat: VSTest
+    testResultsFiles: '**/dotnet-tests.trx'
+    searchFolder: $(System.DefaultWorkingDirectory)
+    failTaskOnFailedTests: true
