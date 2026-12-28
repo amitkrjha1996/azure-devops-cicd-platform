@@ -124,4 +124,8 @@ The free service sleeps after 15 minutes without traffic and can take about a mi
 
 ## Live API monitoring
 
+The [Live API Health Monitor](.github/workflows/monitor-api.yml) workflow checks the Render /healthz endpoint every five minutes and can also be started manually. It validates HTTP 200 and the JSON health status, retries transient failures, and records check time and response time in the run summary. Optional Microsoft Teams status cards can be enabled by adding the TEAMS_WEBHOOK_URL repository secret. See the [monitoring and Teams setup guide](docs/MONITORING.md).
+
+## Live API monitoring
+
 The [`Live API Health Monitor`](.github/workflows/monitor-api.yml) workflow checks the Render `/healthz` endpoint every 5 minutes and can also be started manually from the GitHub Actions tab. It verifies the HTTP 200 response and the JSON body (`status: healthy`), retries transient request failures, and records the check time and response time in the workflow summary. A failed check fails the workflow run. GitHub Actions failure notifications depend on your GitHub notification settings.
