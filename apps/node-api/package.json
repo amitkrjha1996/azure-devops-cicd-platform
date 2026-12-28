@@ -1,0 +1,15 @@
+{
+  "name": "cicd-platform-node-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal Node.js API used to demonstrate Azure DevOps CI/CD",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "build": "node --check src/server.js && node --check src/app.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
