@@ -94,6 +94,10 @@ docker build -f docker/node.Dockerfile -t cicd-node:local .
 - Environment approvals and rollback guidance for deployments.
 - See [security model](docs/SECURITY.md) and [operations runbook](docs/OPERATIONS.md).
 
+## Verified CI run
+
+The first complete GitHub Actions run passed application tests, both Docker builds, and Trivy scans for both images: [view successful run](https://github.com/amitkrjha1996/azure-devops-cicd-platform/actions/runs/52252888342).
+
 ## Demonstration checklist
 
 - [ ] Run the GitHub Actions CI workflow successfully.
