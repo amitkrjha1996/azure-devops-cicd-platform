@@ -1,0 +1,74 @@
+name: Live API Health Monitor
+
+on:
+  schedule:
+    # GitHub Actions supports scheduled workflows at 5-minute intervals.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-api-health-monitor
+  cancel-in-progress: true
+
+jobs:
+  health-check:
+    name: Check Render API
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check public API health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          url="https://amit-cicd-platform-api.onrender.com/healthz"
+          response_file="$(mktemp)"
+          checked_at="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+
+          if metrics="$(curl --silent --show-error --location \
+            --max-time 30 \
+            --retry 2 \
+            --retry-delay 5 \
+            --output "$response_file" \
+            --write-out '%{http_code} %{time_total}' \
+            "$url")"; then
+            http_code="${metrics%% *}"
+            response_time="${metrics#* }"
+          else
+            echo "::error::Health endpoint request failed: $url"
+            {
+              echo "## Live API health check: FAILED"
+              echo "- Checked: $checked_at"
+              echo "- Endpoint: $url"
+              echo "- Reason: Request failed or timed out."
+            } >> "$GITHUB_STEP_SUMMARY"
+            cat "$response_file" || true
+            exit 1
+          fi
+
+          cat "$response_file"
+          if [[ "$http_code" != "200" ]] || ! jq -e '.status == "healthy"' "$response_file" >/dev/null; then
+            echo "::error::Health check failed. HTTP $http_code; expected JSON status healthy."
+            {
+              echo "## Live API health check: FAILED"
+              echo "- Checked: $checked_at"
+              echo "- Endpoint: $url"
+              echo "- HTTP status: $http_code"
+              echo "- Response: `$(cat "$response_file")`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          {
+            echo "## Live API health check: PASSED"
+            echo "- Checked: $checked_at"
+            echo "- Endpoint: $url"
+            echo "- HTTP status: $http_code"
+            echo "- Response time: ${response_time}s"
+            echo "- API response: `$(cat "$response_file")`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "API health check passed (HTTP $http_code, ${response_time}s)."
+          rm -f "$response_file"
