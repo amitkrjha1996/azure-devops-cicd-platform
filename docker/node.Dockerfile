@@ -1,5 +1,6 @@
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
+RUN apk upgrade --no-cache busybox
 WORKDIR /app
 COPY --chown=node:node apps/node-api/package.json apps/node-api/package-lock.json ./
 RUN npm ci --omit=dev \
