@@ -121,3 +121,7 @@ MIT. See [LICENSE](LICENSE).
 A Render Blueprint is included at `render.yaml` for deploying the Node.js API as a free Docker web service in Singapore. The service is deployed and Render's deployment logs report it as live.\n\n- **Live API:** https://amit-cicd-platform-api.onrender.com\n- **Health endpoint:** https://amit-cicd-platform-api.onrender.com/healthz\n\nIt waits for GitHub checks to pass before automatic deployments. Follow [the Render deployment guide](docs/RENDER-DEPLOYMENT.md) to connect the repository and manage the service.
 
 The free service sleeps after 15 minutes without traffic and can take about a minute to wake. It is suitable for a portfolio demo, not production. The .NET API remains covered by CI and is not deployed in the free Blueprint.
+
+## Live API monitoring
+
+The [`Live API Health Monitor`](.github/workflows/monitor-api.yml) workflow checks the Render `/healthz` endpoint every 5 minutes and can also be started manually from the GitHub Actions tab. It verifies the HTTP 200 response and the JSON body (`status: healthy`), retries transient request failures, and records the check time and response time in the workflow summary. A failed check fails the workflow run. GitHub Actions failure notifications depend on your GitHub notification settings.
