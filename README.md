@@ -1,8 +1,10 @@
 # Azure DevOps CI/CD Platform
 
+[![CI](https://github.com/amitkrjha1996/azure-devops-cicd-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/amitkrjha1996/azure-devops-cicd-platform/actions/workflows/ci.yml)
+
 A portfolio-grade, reusable CI/CD reference platform built with Azure DevOps YAML Pipelines, GitHub source control, .NET 10, Node.js 22, Docker, Trivy, and GitHub Container Registry (GHCR).
 
-The repository demonstrates application validation, automated tests, container builds, vulnerability scanning, image publishing, and gated deployment patterns. The default pipeline is designed to run without an Azure subscription. Azure-hosted deployment is documented as an optional extension.
+The repository demonstrates application validation, automated tests, container builds, vulnerability scanning and optional image publishing. **GitHub Actions is the runnable CI platform**, so you can execute the project without an Azure DevOps account or Azure subscription. The Azure DevOps YAML pipeline is retained as a migration/reference implementation. Azure-hosted deployment is documented as an optional extension.
 
 ## Platform flow
 
@@ -30,7 +32,8 @@ Health verification and rollback guidance
 
 | Path | Purpose |
 |---|---|
-| `azure-pipelines.yml` | Main multi-stage pipeline |
+| `.github/workflows/ci.yml` | Runnable GitHub Actions CI workflow |
+| `azure-pipelines.yml` | Azure DevOps migration/reference pipeline |
 | `pipelines/templates/` | Reusable .NET and Node.js test steps |
 | `apps/dotnet-api/` | .NET 10 minimal API and xUnit tests |
 | `apps/node-api/` | Node.js 22 API and Node test runner tests |
@@ -93,8 +96,8 @@ docker build -f docker/node.Dockerfile -t cicd-node:local .
 
 ## Demonstration checklist
 
-- [ ] Connect the repository to Azure DevOps.
-- [ ] Run the default CI pipeline successfully.
+- [ ] Run the GitHub Actions CI workflow successfully.
+- [ ] Review application test results and Trivy scan output.
 - [ ] Review test results and Trivy findings.
 - [ ] Configure GHCR service connection and enable publishing.
 - [ ] Configure a non-production deployment environment.
