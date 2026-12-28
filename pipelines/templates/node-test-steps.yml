@@ -1,0 +1,18 @@
+parameters:
+  workingDirectory: apps/node-api
+  nodeVersion: '22.x'
+
+steps:
+- task: NodeTool@0
+  displayName: Install Node.js
+  inputs:
+    versionSpec: ${{ parameters.nodeVersion }}
+- script: npm ci
+  displayName: Install Node.js dependencies
+  workingDirectory: ${{ parameters.workingDirectory }}
+- script: npm test
+  displayName: Run Node.js tests
+  workingDirectory: ${{ parameters.workingDirectory }}
+- script: npm run build
+  displayName: Build Node.js application
+  workingDirectory: ${{ parameters.workingDirectory }}
