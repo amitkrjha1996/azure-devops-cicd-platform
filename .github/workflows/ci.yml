@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      publish_images:
+        description: Publish scanned images to GHCR (main branch only)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build and test applications
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore .NET dependencies
+        run: dotnet restore apps/dotnet-api/DotnetApi.sln
+
+      - name: Test .NET application
+        run: dotnet test apps/dotnet-api/DotnetApi.sln --configuration Release --no-restore --logger "trx;LogFileName=dotnet-tests.trx" --results-directory TestResults
+
+      - name: Upload .NET test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-test-results
+          path: TestResults/*.trx
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: apps/node-api/package-lock.json
+
+      - name: Install Node.js dependencies
+        working-directory: apps/node-api
+        run: npm ci
+
+      - name: Test Node.js application
+        working-directory: apps/node-api
+        run: npm test
+
+      - name: Build Node.js application
+        working-directory: apps/node-api
+        run: npm run build
+
+  container-security:
+    name: Build and scan Docker images
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build .NET image
+        run: docker build -f docker/dotnet.Dockerfile -t cicd-dotnet:${GITHUB_SHA} .
+
+      - name: Build Node.js image
+        run: docker build -f docker/node.Dockerfile -t cicd-node:${GITHUB_SHA} .
+
+      - name: Scan .NET image with Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.59.1 image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL cicd-dotnet:${GITHUB_SHA}
+
+      - name: Scan Node.js image with Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.59.1 image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL cicd-node:${GITHUB_SHA}
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_images && github.ref == 'refs/heads/main'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+
+      - name: Publish scanned images to GHCR
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_images && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          docker tag cicd-dotnet:${GITHUB_SHA} ghcr.io/${GITHUB_REPOSITORY_OWNER}/cicd-dotnet:${GITHUB_SHA}
+          docker tag cicd-node:${GITHUB_SHA} ghcr.io/${GITHUB_REPOSITORY_OWNER}/cicd-node:${GITHUB_SHA}
+          docker push ghcr.io/${GITHUB_REPOSITORY_OWNER}/cicd-dotnet:${GITHUB_SHA}
+          docker push ghcr.io/${GITHUB_REPOSITORY_OWNER}/cicd-node:${GITHUB_SHA}
