@@ -100,9 +100,9 @@ The first complete GitHub Actions run passed application tests, both Docker buil
 
 ## Demonstration checklist
 
-- [ ] Run the GitHub Actions CI workflow successfully.
-- [ ] Review application test results and Trivy scan output.
-- [ ] Review test results and Trivy findings.
+- [x] Run the GitHub Actions CI workflow successfully.
+- [x] Review application test results and Trivy scan output.
+- [x] Review test results and Trivy findings.
 - [ ] Configure GHCR service connection and enable publishing.
 - [ ] Configure a non-production deployment environment.
 - [ ] Add production approval checks and validate rollback procedures.
@@ -118,6 +118,6 @@ MIT. See [LICENSE](LICENSE).
 
 ## Free live demo deployment
 
-A Render Blueprint is included at `render.yaml` for deploying the Node.js API as a free Docker web service in Singapore. It waits for GitHub checks to pass before automatic deployments. Follow [the Render deployment guide](docs/RENDER-DEPLOYMENT.md) to connect the repository and create the service.
+A Render Blueprint is included at `render.yaml` for deploying the Node.js API as a free Docker web service in Singapore. The service is deployed and Render's deployment logs report it as live.\n\n- **Live API:** https://amit-cicd-platform-api.onrender.com\n- **Health endpoint:** https://amit-cicd-platform-api.onrender.com/healthz\n\nIt waits for GitHub checks to pass before automatic deployments. Follow [the Render deployment guide](docs/RENDER-DEPLOYMENT.md) to connect the repository and manage the service.
 
 The free service sleeps after 15 minutes without traffic and can take about a minute to wake. It is suitable for a portfolio demo, not production. The .NET API remains covered by CI and is not deployed in the free Blueprint.
