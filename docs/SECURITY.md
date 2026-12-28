@@ -4,6 +4,8 @@
 
 - Container images use multi-stage builds where appropriate.
 - The Node.js container runs as the unprivileged `node` user.
+- The Node.js runtime image removes npm and Corepack after dependency installation because the sample has no runtime package-manager requirement.
+- The Node.js Alpine image upgrades BusyBox packages during the build to pick up available security fixes.
 - The .NET runtime image uses the non-root `APP_UID` supplied by the official .NET image.
 - Trivy scans local images and fails on HIGH or CRITICAL findings.
 - Registry publishing and Azure deployment are opt-in.
