@@ -114,3 +114,10 @@ This is a reference implementation, not a claim of a live production deployment.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Free live demo deployment
+
+A Render Blueprint is included at `render.yaml` for deploying the Node.js API as a free Docker web service in Singapore. It waits for GitHub checks to pass before automatic deployments. Follow [the Render deployment guide](docs/RENDER-DEPLOYMENT.md) to connect the repository and create the service.
+
+The free service sleeps after 15 minutes without traffic and can take about a minute to wake. It is suitable for a portfolio demo, not production. The .NET API remains covered by CI and is not deployed in the free Blueprint.
