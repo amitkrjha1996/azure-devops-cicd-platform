@@ -1,0 +1,161 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    exclude:
+      - docs/*
+      - README.md
+
+pr:
+  branches:
+    include:
+      - main
+
+variables:
+  vmImage: ubuntu-latest
+  dotnetVersion: '10.0.x'
+  nodeVersion: '22.x'
+  imageTag: $(Build.BuildId)
+  imageNamespace: amitkrjha1996
+  publishImages: 'false'
+  deployToAzure: 'false'
+  ghcrServiceConnection: ghcr-registry
+  azureServiceConnection: azure-cicd-nonprod
+  azureEnvironment: cicd-platform-nonprod
+  azureResourceGroup: rg-cicd-platform
+  azureContainerApp: cicd-platform-api
+
+stages:
+- stage: Validate
+  displayName: Validate and test applications
+  jobs:
+  - job: ApplicationTests
+    displayName: .NET and Node.js tests
+    pool:
+      vmImage: $(vmImage)
+    steps:
+    - checkout: self
+    - task: UseDotNet@2
+      displayName: Install .NET SDK
+      inputs:
+        packageType: sdk
+        version: $(dotnetVersion)
+    - script: dotnet restore apps/dotnet-api/DotnetApi.sln
+      displayName: Restore .NET dependencies
+    - script: dotnet test apps/dotnet-api/DotnetApi.sln --configuration Release --no-restore --logger "trx;LogFileName=dotnet-tests.trx"
+      displayName: Run .NET tests
+    - task: PublishTestResults@2
+      displayName: Publish .NET test results
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFormat: VSTest
+        testResultsFiles: '**/dotnet-tests.trx'
+        searchFolder: $(System.DefaultWorkingDirectory)
+        failTaskOnFailedTests: true
+    - task: NodeTool@0
+      displayName: Install Node.js
+      inputs:
+        versionSpec: $(nodeVersion)
+    - script: npm ci
+      displayName: Install Node.js dependencies
+      workingDirectory: apps/node-api
+    - script: npm test
+      displayName: Run Node.js tests
+      workingDirectory: apps/node-api
+    - script: npm run build
+      displayName: Build Node.js application
+      workingDirectory: apps/node-api
+
+- stage: ContainerBuildAndScan
+  displayName: Build and scan container images
+  dependsOn: Validate
+  condition: succeeded()
+  jobs:
+  - job: BuildAndScan
+    pool:
+      vmImage: $(vmImage)
+    steps:
+    - checkout: self
+    - task: Docker@2
+      displayName: Build .NET image
+      inputs:
+        command: build
+        repository: cicd-dotnet
+        Dockerfile: docker/dotnet.Dockerfile
+        buildContext: .
+        tags: $(imageTag)
+    - task: Docker@2
+      displayName: Build Node.js image
+      inputs:
+        command: build
+        repository: cicd-node
+        Dockerfile: docker/node.Dockerfile
+        buildContext: .
+        tags: $(imageTag)
+    - script: |
+        docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.59.1 image --exit-code 1 --severity HIGH,CRITICAL cicd-dotnet:$(imageTag)
+        docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.59.1 image --exit-code 1 --severity HIGH,CRITICAL cicd-node:$(imageTag)
+      displayName: Scan images with Trivy
+      env:
+        DOCKER_HOST: unix:///var/run/docker.sock
+
+- stage: PublishImages
+  displayName: Publish images to GHCR
+  dependsOn: ContainerBuildAndScan
+  condition: and(succeeded(), eq(variables['publishImages'], 'true'))
+  jobs:
+  - job: Publish
+    pool:
+      vmImage: $(vmImage)
+    steps:
+    - checkout: self
+    - task: Docker@2
+      displayName: Publish .NET image
+      inputs:
+        command: buildAndPush
+        containerRegistry: $(ghcrServiceConnection)
+        repository: $(imageNamespace)/cicd-dotnet
+        Dockerfile: docker/dotnet.Dockerfile
+        buildContext: .
+        tags: |
+          $(imageTag)
+          latest
+    - task: Docker@2
+      displayName: Publish Node.js image
+      inputs:
+        command: buildAndPush
+        containerRegistry: $(ghcrServiceConnection)
+        repository: $(imageNamespace)/cicd-node
+        Dockerfile: docker/node.Dockerfile
+        buildContext: .
+        tags: |
+          $(imageTag)
+          latest
+
+- stage: DeployNonProduction
+  displayName: Optional Azure Container Apps deployment
+  dependsOn: PublishImages
+  condition: and(succeeded(), eq(variables['deployToAzure'], 'true'))
+  jobs:
+  - deployment: DeployContainerApp
+    displayName: Deploy sample API to Azure Container Apps
+    environment: $(azureEnvironment)
+    pool:
+      vmImage: $(vmImage)
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: AzureCLI@2
+            displayName: Update existing Container App image
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az containerapp update \
+                  --name "$(azureContainerApp)" \
+                  --resource-group "$(azureResourceGroup)" \
+                  --image "ghcr.io/$(imageNamespace)/cicd-node:$(imageTag)"
