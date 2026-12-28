@@ -9,5 +9,4 @@ ENV ASPNETCORE_URLS=http://+:8080
 COPY --from=build /out .
 USER $APP_UID
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 CMD ["dotnet", "--info"]
 ENTRYPOINT ["dotnet", "DotnetApi.dll"]
